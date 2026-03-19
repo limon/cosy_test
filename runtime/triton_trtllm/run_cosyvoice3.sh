@@ -18,7 +18,10 @@ trt_engines_dir=$cosyvoice_path/runtime/triton_trtllm/trt_engines_${trt_dtype}
 
 model_repo_src=$cosyvoice_path/runtime/triton_trtllm/model_repo_cosyvoice3
 model_repo=$cosyvoice_path/runtime/triton_trtllm/model_repo_cosyvoice3_copy
-bls_instance_num=10
+# WSL + midrange GPUs saturate quickly on the single-instance token2wav/vocoder stages.
+# Keep the BLS fan-out modest by default and allow local overrides for tuning.
+bls_instance_num=${BLS_INSTANCE_NUM:-2}
+llm_max_tokens=${LLM_MAX_TOKENS:-1200}
 
 ensure_python_runtime_deps() {
     missing_packages=$(python3 - <<'PY'
@@ -100,10 +103,11 @@ if [ $stage -le 2 ] && [ $stop_stage -ge 2 ]; then
     MODEL_DIR=$cosyvoice3_official_model_dir
     LLM_TOKENIZER_DIR=$huggingface_llm_local_dir
     BLS_INSTANCE_NUM=$bls_instance_num
+    LLM_MAX_TOKENS=$llm_max_tokens
     TRITON_MAX_BATCH_SIZE=1
-    DECOUPLED_MODE=True # False for offline TTS
+    DECOUPLED_MODE=${DECOUPLED_MODE:-True} # Set False for offline TTS
 
-    python3 scripts/fill_template.py -i ${model_repo}/cosyvoice3/config.pbtxt model_dir:${MODEL_DIR},bls_instance_num:${BLS_INSTANCE_NUM},llm_tokenizer_dir:${LLM_TOKENIZER_DIR},triton_max_batch_size:${TRITON_MAX_BATCH_SIZE},decoupled_mode:${DECOUPLED_MODE},max_queue_delay_microseconds:${MAX_QUEUE_DELAY_MICROSECONDS}
+    python3 scripts/fill_template.py -i ${model_repo}/cosyvoice3/config.pbtxt model_dir:${MODEL_DIR},bls_instance_num:${BLS_INSTANCE_NUM},llm_tokenizer_dir:${LLM_TOKENIZER_DIR},llm_max_tokens:${LLM_MAX_TOKENS},triton_max_batch_size:${TRITON_MAX_BATCH_SIZE},decoupled_mode:${DECOUPLED_MODE},max_queue_delay_microseconds:${MAX_QUEUE_DELAY_MICROSECONDS}
     python3 scripts/fill_template.py -i ${model_repo}/token2wav/config.pbtxt model_dir:${MODEL_DIR},triton_max_batch_size:${TRITON_MAX_BATCH_SIZE},max_queue_delay_microseconds:${MAX_QUEUE_DELAY_MICROSECONDS}
     python3 scripts/fill_template.py -i ${model_repo}/vocoder/config.pbtxt model_dir:${MODEL_DIR},triton_max_batch_size:${TRITON_MAX_BATCH_SIZE},max_queue_delay_microseconds:${MAX_QUEUE_DELAY_MICROSECONDS}
     python3 scripts/fill_template.py -i ${model_repo}/audio_tokenizer/config.pbtxt model_dir:${MODEL_DIR},triton_max_batch_size:${TRITON_MAX_BATCH_SIZE},max_queue_delay_microseconds:${MAX_QUEUE_DELAY_MICROSECONDS}
@@ -121,7 +125,7 @@ fi
 if [ $stage -le 4 ] && [ $stop_stage -ge 4 ]; then
     echo "Running benchmark client for CosyVoice3"
     num_task=4
-    mode=streaming
+    mode=${CLIENT_MODE:-streaming}
     BLS_INSTANCE_NUM=$bls_instance_num
 
     python3 client_grpc.py \

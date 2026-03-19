@@ -29,6 +29,10 @@ parameters [
   {
    key: "model_dir",
    value: {string_value:"${model_dir}"}
+  },
+  {
+   key: "llm_max_tokens",
+   value: {string_value:"${llm_max_tokens}"}
   }
 ]
 

@@ -52,6 +52,7 @@ class TritonPythonModel:
 
         # Keep BLS tensor exchange on CPU to avoid CUDA IPC issues on WSL.
         self.device = torch.device("cpu")
+        self.llm_max_tokens = int(model_params.get("llm_max_tokens", "1200"))
         self.decoupled = pb_utils.using_decoupled_model_transaction_policy(self.model_config)
 
         # Streaming config
@@ -94,7 +95,7 @@ class TritonPythonModel:
         payload = {
             "model": "trt_engines_bfloat16",
             "messages": chat,
-            "max_tokens": 750,
+            "max_tokens": self.llm_max_tokens,
             "temperature": 0.8,
             "top_p": 0.95,
             "top_k": 50,
@@ -149,7 +150,7 @@ class TritonPythonModel:
         payload = {
             "model": "trt_engines_bfloat16",
             "messages": chat,
-            "max_tokens": 750,
+            "max_tokens": self.llm_max_tokens,
             "temperature": 0.8,
             "top_p": 0.95,
             "top_k": 50,
