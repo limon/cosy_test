@@ -24,12 +24,20 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 import json
+import os
+import sys
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[5]
+_MATCHA_ROOT = _REPO_ROOT / "third_party" / "Matcha-TTS"
+for _path in (str(_REPO_ROOT), str(_MATCHA_ROOT)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
 import torch
 from torch.utils.dlpack import to_dlpack
 
 import triton_python_backend_utils as pb_utils
-
-import os
 import numpy as np
 import torchaudio.compliance.kaldi as kaldi
 from cosyvoice.utils.file_utils import convert_onnx_to_trt
@@ -134,7 +142,7 @@ class TritonPythonModel:
                 request, "reference_wav").as_numpy()
             wav_array = torch.from_numpy(wav_array).to(self.device)
 
-            embedding = self._extract_spk_embedding(wav_array)
+            embedding = self._extract_spk_embedding(wav_array).cpu()
 
             prompt_spk_embedding_tensor = pb_utils.Tensor.from_dlpack(
                 "prompt_spk_embedding", to_dlpack(embedding))

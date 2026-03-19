@@ -50,7 +50,8 @@ class TritonPythonModel:
         parameters = self.model_config['parameters']
         model_params = {k: v["string_value"] for k, v in parameters.items()}
 
-        self.device = torch.device("cuda")
+        # Keep BLS tensor exchange on CPU to avoid CUDA IPC issues on WSL.
+        self.device = torch.device("cpu")
         self.decoupled = pb_utils.using_decoupled_model_transaction_policy(self.model_config)
 
         # Streaming config

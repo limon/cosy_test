@@ -20,6 +20,33 @@ model_repo_src=$cosyvoice_path/runtime/triton_trtllm/model_repo_cosyvoice3
 model_repo=$cosyvoice_path/runtime/triton_trtllm/model_repo_cosyvoice3_copy
 bls_instance_num=10
 
+ensure_python_runtime_deps() {
+    missing_packages=$(python3 - <<'PY'
+import importlib.util
+
+checks = [
+    ("x_transformers", "x_transformers"),
+    ("whisper", "openai-whisper"),
+    ("s3tokenizer", "s3tokenizer"),
+]
+
+missing = [pkg for module, pkg in checks if importlib.util.find_spec(module) is None]
+print(" ".join(missing))
+PY
+)
+
+    if [ -z "$missing_packages" ]; then
+        return
+    fi
+
+    echo "Installing CosyVoice3 Triton Python dependencies: $missing_packages"
+    pip3 install --upgrade $missing_packages || exit 1
+}
+
+if [ $stop_stage -ge 0 ]; then
+    ensure_python_runtime_deps
+fi
+
 if [ $stage -le -1 ] && [ $stop_stage -ge -1 ]; then
 
     echo "Cloning CosyVoice"
@@ -31,10 +58,6 @@ fi
 
 if [ $stage -le 0 ] && [ $stop_stage -ge 0 ]; then
     echo "Downloading CosyVoice3 Checkpoints"
-    # if s3 tokenizer version is not 0.3.0
-    if [ $(pip3 show s3tokenizer | grep -o "0\.2\.[0-9]") != "0.3.0" ]; then
-        pip3 install --upgrade x_transformers s3tokenizer
-    fi
     huggingface-cli download --local-dir $huggingface_llm_local_dir yuekai/Fun-CosyVoice3-0.5B-2512-LLM-HF
     huggingface-cli download --local-dir $cosyvoice3_official_model_dir yuekai/Fun-CosyVoice3-0.5B-2512-FP16-ONNX
     huggingface-cli download --local-dir $cosyvoice3_official_model_dir FunAudioLLM/Fun-CosyVoice3-0.5B-2512

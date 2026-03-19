@@ -1,6 +1,14 @@
 import json
 import os
 import logging
+import sys
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[5]
+_MATCHA_ROOT = _REPO_ROOT / "third_party" / "Matcha-TTS"
+for _path in (str(_REPO_ROOT), str(_MATCHA_ROOT)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 import torch
 from torch.utils.dlpack import to_dlpack
@@ -58,7 +66,7 @@ class TritonPythonModel:
                 speech, _ = self.hift.inference(speech_feat=mel, finalize=finalize)
 
             # speech shape: [1, 1, S] or [1, S] depending on hift version
-            speech = speech.squeeze()  # flatten to [S]
+            speech = speech.squeeze().cpu()  # flatten to [S]
 
             speech_tensor = pb_utils.Tensor.from_dlpack(
                 "tts_speech", to_dlpack(speech.unsqueeze(0)))  # [1, S] for batch dim

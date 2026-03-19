@@ -2,6 +2,14 @@ import json
 import os
 import logging
 import queue
+import sys
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[5]
+_MATCHA_ROOT = _REPO_ROOT / "third_party" / "Matcha-TTS"
+for _path in (str(_REPO_ROOT), str(_MATCHA_ROOT)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 import torch
 import numpy as np

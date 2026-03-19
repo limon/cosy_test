@@ -24,16 +24,26 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 import json
+import os
+import sys
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[5]
+_MATCHA_ROOT = _REPO_ROOT / "third_party" / "Matcha-TTS"
+for _path in (str(_REPO_ROOT), str(_MATCHA_ROOT)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
 import torch
+from torch.nn.utils.rnn import pad_sequence
 from torch.utils.dlpack import to_dlpack
+import whisper
 
 import triton_python_backend_utils as pb_utils
 
-import os
-import numpy as np
-import s3tokenizer
+from cosyvoice.utils.onnx import SpeechTokenExtractor
+
 torch.set_num_threads(1)
-# ORIGINAL_VOCAB_SIZE = 151924
 
 
 class TritonPythonModel:
@@ -54,12 +64,13 @@ class TritonPythonModel:
         model_params = {k: v["string_value"] for k, v in parameters.items()}
 
         self.device = torch.device("cuda")
-        model_path = os.path.join(model_params["model_dir"], "speech_tokenizer_v3.onnx")
-        self.audio_tokenizer = s3tokenizer.load_model(model_path).to(self.device)
+        model_path = os.path.join(model_params["model_dir"], "speech_tokenizer_v3.batch.onnx")
+        self.audio_tokenizer = SpeechTokenExtractor(model_path=model_path)
 
     def execute(self, requests):
         """Execute inference on the batched requests."""
-        mels = []
+        feats = []
+        feat_lens = []
 
         # Process each request in batch
         for req_idx, request in enumerate(requests):
@@ -72,15 +83,17 @@ class TritonPythonModel:
             wav_array = torch.from_numpy(wav_array).to(self.device)
             # Prepare inputs
             wav = wav_array[:, :wav_len].squeeze(0)
-            mel = s3tokenizer.log_mel_spectrogram(wav)
-            mels.append(mel)
+            feat = whisper.log_mel_spectrogram(wav, n_mels=128).squeeze(0).transpose(0, 1)
+            feats.append(feat)
+            feat_lens.append(feat.size(0))
 
-        mels, mels_lens = s3tokenizer.padding(mels)
-        codes, codes_lens = self.audio_tokenizer.quantize(mels.to(self.device), mels_lens.to(self.device))
+        feats = pad_sequence(feats, batch_first=True, padding_value=0)
+        feat_lens = torch.tensor(feat_lens, dtype=torch.int32)
+        codes, codes_lens = self.audio_tokenizer.inference(feats, feat_lens, self.device)
 
         responses = []
         for i in range(len(requests)):
-            prompt_speech_tokens = codes[i, :codes_lens[i].item()]
+            prompt_speech_tokens = codes[i, :codes_lens[i].item()].cpu()
             prompt_speech_tokens_tensor = pb_utils.Tensor.from_dlpack(
                 "prompt_speech_tokens", to_dlpack(prompt_speech_tokens))
             inference_response = pb_utils.InferenceResponse(
