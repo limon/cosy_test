@@ -37,6 +37,7 @@
         ];
 
         shellHook = ''
+          export LD_LIBRARY_PATH="/usr/lib/wsl/lib:$LD_LIBRARY_PATH"
           export UV_PROJECT_ENVIRONMENT="$PWD/.venv"
           export PIP_DISABLE_PIP_VERSION_CHECK=1
           export HF_HOME="$PWD/.cache/huggingface"
