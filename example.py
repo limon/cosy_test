@@ -1,7 +1,16 @@
 import sys
+import os
 sys.path.append('third_party/Matcha-TTS')
 from cosyvoice.cli.cosyvoice import AutoModel
 import torchaudio
+from huggingface_hub import snapshot_download
+
+
+def ensure_model_dir(local_dir, repo_id):
+    if os.path.exists(local_dir):
+        return local_dir
+    snapshot_download(repo_id, local_dir=local_dir)
+    return local_dir
 
 
 def cosyvoice_example():
@@ -71,7 +80,8 @@ def cosyvoice2_example():
 def cosyvoice3_example():
     """ CosyVoice3 Usage, check https://funaudiollm.github.io/cosyvoice3/ for more details
     """
-    cosyvoice = AutoModel(model_dir='pretrained_models/Fun-CosyVoice3-0.5B')
+    cosyvoice = AutoModel(model_dir=ensure_model_dir('pretrained_models/Fun-CosyVoice3-0.5B',
+                                                     'FunAudioLLM/Fun-CosyVoice3-0.5B-2512'))
     # zero_shot usage
     for i, j in enumerate(cosyvoice.inference_zero_shot('八百标兵奔北坡，北坡炮兵并排跑，炮兵怕把标兵碰，标兵怕碰炮兵炮。', 'You are a helpful assistant.<|endofprompt|>希望你以后能够做的比我还好呦。',
                                                         './asset/zero_shot_prompt.wav', stream=False)):
